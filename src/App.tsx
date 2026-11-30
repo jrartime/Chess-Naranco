@@ -3,6 +3,7 @@ import { Chess, Move, Square } from 'chess.js';
 import { Chessboard } from 'react-chessboard';
 import DidacticBoard from './DidacticBoard';
 import DiagramEditor from './DiagramEditor';
+import MuralBoard from './MuralBoard';
 import LessonStudio from './LessonStudio';
 import type { DidacticLesson } from './LessonStudio';
 import type { Diagram } from './DiagramEditor';
@@ -21,7 +22,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 type PgnMove = { move: string; comments?: Array<{ text: string }>; nags?: string[]; variations?: PgnMove[][] };
 type PgnGame = { headers?: Record<string, string> | Array<{ name: string; value: string }>; introComments?: Array<{ text: string }>; moves?: PgnMove[]; result?: string };
 type ContextMenuState = { x: number; y: number; linePath: number[]; moveIndex: number; historySans: string[]; isMainLine: boolean } | null;
-type AppView = 'home' | 'analysis' | 'library' | 'class' | 'didactic' | 'editor' | 'editor-preview' | 'lessons' | 'lesson-preview';
+type AppView = 'home' | 'analysis' | 'library' | 'class' | 'didactic' | 'editor' | 'editor-preview' | 'lessons' | 'lesson-preview' | 'mural';
 type NotationView = 'inline' | 'table';
 type LibraryGame = { id: string; title: string; subtitle: string; pgn: string; headers: Record<string, string> };
 type PgnLibrary = { id: string; name: string; importedAt: string; games: LibraryGame[] };
@@ -1506,6 +1507,8 @@ export default function App() {
     return <DidacticBoard onExit={() => setCurrentView('home')} />;
   }
 
+  if (currentView === 'mural') return <MuralBoard onExit={() => setCurrentView('home')} />;
+
   if (currentView === 'home') {
     return (
       <div className="min-h-screen bg-zinc-950 text-zinc-100 selection:bg-orange-500/30">
@@ -1530,6 +1533,13 @@ export default function App() {
             </div>
 
             <div className="grid gap-6 md:grid-cols-3">
+              <button type="button" onClick={() => setCurrentView('mural')} className="group rounded-3xl border border-teal-500/30 bg-[linear-gradient(145deg,rgba(14,48,48,0.9),rgba(24,24,27,0.98))] p-7 text-left shadow-lg transition hover:-translate-y-1 hover:border-teal-400/60">
+                <div className="flex items-start justify-between gap-4"><div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-800 text-teal-100"><span className="text-3xl">▦</span></div><ChevronRightCircle className="h-6 w-6 text-teal-300"/></div>
+                <h2 className="mt-8 text-2xl font-semibold text-zinc-50">Tablero mural virtual</h2>
+                <p className="mt-3 text-sm leading-6 text-zinc-400">Coloca y mueve piezas libremente, dibuja flechas y marca casillas, como en un tablero mural físico.</p>
+                <div className="mt-8 inline-flex items-center rounded-full border border-teal-500/20 bg-teal-500/10 px-4 py-2 text-sm font-medium text-teal-200">Abrir tablero mural</div>
+              </button>
+
               <button
                 type="button"
                 onClick={() => setCurrentView('analysis')}
