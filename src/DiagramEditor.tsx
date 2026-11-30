@@ -88,7 +88,6 @@ export default function DiagramEditor({ onExit, onPlay, initialDiagram }: { onEx
   const [piece,setPiece] = useState('R');
   const [color,setColor] = useState<SquareMark>('G');
   const [source,setSource] = useState<string | null>(null);
-  const [configOpen,setConfigOpen] = useState(false);
   const [saved,setSaved] = useState<Diagram[]>(() => {
     try { const v = JSON.parse(localStorage.getItem(storageKey) || '[]'); return Array.isArray(v) ? v.map(validateDiagram) : []; } catch { return []; }
   });
@@ -96,15 +95,14 @@ export default function DiagramEditor({ onExit, onPlay, initialDiagram }: { onEx
   const [message,setMessage] = useState('Selecciona una herramienta y pulsa el tablero.');
   const fileRef=useRef<HTMLInputElement>(null);
   const boardRef=useRef<HTMLDivElement>(null);
-  const configRef=useRef<HTMLDetailsElement>(null);
-  const openConfig=()=>{setConfigOpen(true);configRef.current?.scrollIntoView({behavior:'smooth',block:'center'});};
   const [width,setWidth]=useState(560);
   useEffect(() => { const el=boardRef.current; if (!el) return;
     const update=()=>setWidth(Math.max(1,Math.floor(el.clientWidth)));
     update(); const observer=new ResizeObserver(update);observer.observe(el);return ()=>observer.disconnect();
   },[]);
   const board=useMemo(()=>fenToBoard(diagram.fen),[diagram.fen]);
-  const update=(next: Diagram)=>{setUndo(old=>[...old.slice(-29),diagram]);setDiagram(next);};
+  const normalizeRules=(next: Diagram): Diagram=>{const b=fenToBoard(next.fen);const targets=possibleEpTargets(b,next.active).filter(s=>s[1]===(b[next.active]==='P'?'6':'3'));return {...next,castlingRights:next.allowCastling?availableCastlingRights(b):'',enPassantSquare:next.allowEnPassant?(targets.includes(next.enPassantSquare)?next.enPassantSquare:targets.length===1?targets[0]:''):''};};
+  const update=(next: Diagram)=>{setUndo(old=>[...old.slice(-29),diagram]);setDiagram(normalizeRules(next));};
   const changeBoard=(next: Board)=>update({...diagram,fen:boardToPlacement(next)});
   const clickSquare=(square: string)=>{
     if (tool==='place'){
@@ -159,9 +157,9 @@ export default function DiagramEditor({ onExit, onPlay, initialDiagram }: { onEx
     return s;
   },[diagram,source]);
   const persist=(items:Diagram[])=>{try{localStorage.setItem(storageKey,JSON.stringify(items));setSaved(items);return true;}catch{setMessage('No se pudo guardar en este navegador. Exporta una copia JSON.');return false;}};
-  const save=()=>{const normalized=validateDiagram(diagram); const next=[...saved.filter(d=>d.id!==normalized.id),normalized];if(persist(next))setMessage('Diagrama guardado en este navegador.');};
+  const save=()=>{const normalized=validateDiagram(normalizeRules(diagram)); const next=[...saved.filter(d=>d.id!==normalized.id),normalized];if(persist(next))setMessage('Diagrama guardado en este navegador.');};
   const fresh=()=>{setDiagram({...initial,id:makeId()});setUndo([]);setSource(null);setMessage('Nuevo diagrama vacío.');};
-  const exportJson=()=>{const blob=new Blob([JSON.stringify({format:'chess-naranco-diagram',version:1,diagram},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='chess-naranco-diagrama.json';a.click();URL.revokeObjectURL(url);};
+  const exportJson=()=>{const blob=new Blob([JSON.stringify({format:'chess-naranco-diagram',version:1,diagram:normalizeRules(diagram)},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='chess-naranco-diagrama.json';a.click();URL.revokeObjectURL(url);};
   const importJson=async(event:React.ChangeEvent<HTMLInputElement>)=>{const file=event.target.files?.[0];if(!file)return;
     try{const data=JSON.parse(await file.text());setDiagram(validateDiagram(data.diagram||data));setUndo([]);setSource(null);setMessage('Diagrama importado. Guárdalo para conservarlo en este navegador.');}
     catch{setMessage('No se pudo importar: comprueba que el archivo es un diagrama JSON válido.');}
@@ -170,8 +168,8 @@ export default function DiagramEditor({ onExit, onPlay, initialDiagram }: { onEx
   const play=()=>{if(!diagram.active||!board[diagram.active]){setMessage('Elige primero la pieza protagonista.');return;}
     if(diagram.kind==='maze'&&!diagram.goal){setMessage('Elige primero la casilla objetivo.');return;}
     if (diagram.kind === 'maze' && diagram.goalType === 'capture' && diagram.goal && !board[diagram.goal]) { setMessage('Para un objetivo de captura, coloca una pieza en la casilla de destino.'); return; }
-    if(diagram.enforceCheck && !Object.values(board).includes(board[diagram.active]==='k'?'k':'K')){setMessage('Para respetar el jaque, coloca el rey del color protagonista.');return;}
-    onPlay({...diagram});
+    if(diagram.enforceCheck && !Object.values(board).includes(board[diagram.active]===board[diagram.active].toLowerCase()?'k':'K')){setMessage('Para respetar el jaque, coloca el rey del color protagonista.');return;}
+    onPlay(normalizeRules(diagram));
   };
   const help: Record<Tool,string> = {
     place:'Colocar: pulsa una casilla para poner la pieza elegida. Si ya tiene esa misma pieza, se elimina.',
@@ -214,12 +212,12 @@ export default function DiagramEditor({ onExit, onPlay, initialDiagram }: { onEx
         <p className="text-center text-xs text-zinc-500">Verde: protagonista · Naranja: objetivo · X roja: casilla bloqueada · Violeta: pieza no capturable. Una flecha se quita volviéndola a dibujar con el mismo color.</p>
       </section>
       <aside className="space-y-4 rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-        <div className="flex items-center justify-between gap-2"><h2 className="font-semibold">Preparar el ejercicio</h2><button type="button" onClick={openConfig} className="rounded-lg border border-emerald-600 px-2 py-1.5 text-xs font-semibold text-emerald-200">⚙ Configuración</button></div>
+        <h2 className="font-semibold">Preparar el ejercicio</h2>
         <label className="block text-xs text-zinc-400">Título<input className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 p-2 text-sm text-zinc-100" value={diagram.title} onChange={e=>setDiagram(old=>({...old,title:e.target.value}))}/></label>
         <label className="block text-xs text-zinc-400">Instrucciones<textarea rows={4} className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 p-2 text-sm text-zinc-100" value={diagram.description} onChange={e=>setDiagram(old=>({...old,description:e.target.value}))}/></label>
         <label className="block text-xs text-zinc-400">Tipo<select className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 p-2 text-sm text-zinc-100" value={diagram.kind} onChange={e=>setDiagram(old=>({...old,kind:e.target.value as Diagram['kind']}))}><option value="diagram">Diagrama de movimientos</option><option value="maze">Reto / laberinto</option></select></label>
         <label className="block text-xs text-zinc-400">Objetivo<select className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 p-2 text-sm text-zinc-100" value={diagram.goalType} onChange={e=>setDiagram(old=>({...old,goalType:e.target.value as Diagram['goalType']}))}><option value="reach">Alcanzar casilla</option><option value="capture">Capturar pieza</option></select></label>
-        <details ref={configRef} open={configOpen} onToggle={e=>setConfigOpen(e.currentTarget.open)} className="group rounded-xl border border-emerald-700/70 bg-zinc-950">
+        <details className="group rounded-xl border border-emerald-700/70 bg-zinc-950">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-3 text-sm font-semibold text-zinc-100">
             <span>⚙ Configuración del ejercicio</span>
             <span aria-hidden="true" className="text-zinc-400 transition-transform group-open:rotate-180">⌄</span>
@@ -243,7 +241,7 @@ export default function DiagramEditor({ onExit, onPlay, initialDiagram }: { onEx
                 <input type="checkbox" className="mt-1 accent-emerald-500" checked={diagram.allowCastling} onChange={e=>update({...diagram,allowCastling:e.target.checked,castlingRights:e.target.checked?availableCastlingRights(board):''})}/>
                 <span><strong>Permitir el enroque</strong><span className="block text-xs text-zinc-400">Solo entre rey y torre en sus casillas originales. Al activarlo se supone que todavía no se han movido; el derecho se pierde tras moverlos.</span></span>
               </label>
-              {diagram.allowCastling && <div className="rounded-lg bg-zinc-900 p-2 text-xs text-zinc-400">Enroques habilitados: {diagram.castlingRights || 'ninguno (coloca rey y torre y vuelve a activar la opción)'}</div>}
+              {diagram.allowCastling && <div className="rounded-lg bg-zinc-900 p-2 text-xs text-zinc-400">Enroques habilitados: {normalizeRules(diagram).castlingRights || 'ninguno (coloca rey y torre en sus casillas iniciales)'}</div>}
             </section>
             <section className="space-y-3 border-t border-zinc-800 pt-3">
               <h3 className="text-xs font-bold uppercase tracking-wide text-emerald-400">Reglas de los peones</h3>
@@ -252,11 +250,11 @@ export default function DiagramEditor({ onExit, onPlay, initialDiagram }: { onEx
                 <span><strong>Permitir la captura al paso</strong><span className="block text-xs text-zinc-400">Solo se permite cuando existe un peón rival junto al protagonista y una casilla de captura válida.</span></span>
               </label>
               {diagram.allowEnPassant && <label className="block text-xs text-zinc-400">Casilla disponible para la captura al paso
-                <select className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 p-2 text-sm text-zinc-100" value={diagram.enPassantSquare} onChange={e=>update({...diagram,enPassantSquare:e.target.value})}>
-                  <option value="">Ninguna (esperar un avance doble)</option>
-                  {possibleEpTargets(board,diagram.active).map(s=><option key={s} value={s}>{s}</option>)}
+                <select className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 p-2 text-sm text-zinc-100" value={normalizeRules(diagram).enPassantSquare} onChange={e=>update({...diagram,enPassantSquare:e.target.value})}>
+                  <option value="">Seleccionar casilla de captura</option>
+                  {possibleEpTargets(board,diagram.active).filter(s=>s[1]===(board[diagram.active]==='P'?'6':'3')).map(s=><option key={s} value={s}>{s}</option>)}
                 </select>
-                <span className="mt-1 block text-zinc-500">Para iniciar el ejercicio con el derecho ya disponible, selecciona la casilla. Se consume después del siguiente movimiento.</span>
+                <span className="mt-1 block text-zinc-500">Coloca el peón blanco en la quinta fila (negro en la cuarta), un peón rival al lado y selecciona la protagonista. Si hay una sola captura posible se selecciona automáticamente; si hay dos, elige la casilla. Se supone que el rival acaba de avanzar dos casillas.</span>
               </label>}
             </section>
           </div>
