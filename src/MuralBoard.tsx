@@ -1,17 +1,16 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Chessboard } from 'react-chessboard';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Hand, Eraser } from 'lucide-react';
 
 type Piece = 'wK'|'wQ'|'wR'|'wB'|'wN'|'wP'|'bK'|'bQ'|'bR'|'bB'|'bN'|'bP';
 type Position = Record<string, Piece>;
 type Color = 'red'|'yellow'|'blue'|'green';
-type Tool = {kind:'move'}|{kind:'piece';piece:Piece}|{kind:'mark';mark:'cross'|'dot'}|{kind:'arrow'|'color';color:Color};
+type Tool = {kind:'erase'}|{kind:'move'}|{kind:'piece';piece:Piece}|{kind:'mark';mark:'cross'|'dot'}|{kind:'arrow'|'color';color:Color};
 type Arrow = {from:string;to:string;color:Color};
 const files='abcdefgh';
 const palette:Record<Color,string>={red:'#dc2626',yellow:'#eab308',blue:'#2563eb',green:'#16a34a'};
 const names:Record<Color,string>={red:'Rojo',yellow:'Amarillo',blue:'Azul',green:'Verde'};
 const types=['K','Q','R','B','N','P'] as const;
-const glyph:Record<Piece,string>={wK:'♔',wQ:'♕',wR:'♖',wB:'♗',wN:'♘',wP:'♙',bK:'♚',bQ:'♛',bR:'♜',bB:'♝',bN:'♞',bP:'♟'};
 const pieceNames={K:'Rey',Q:'Dama',R:'Torre',B:'Alfil',N:'Caballo',P:'Peón'};
 const initialPosition=():Position=>{
   const result:Position={}; const back='RNBQKBNR';
@@ -31,6 +30,7 @@ export default function MuralBoard({onExit}:{onExit:()=>void}){
   useEffect(()=>{const el=ref.current;if(!el)return;const resize=()=>setWidth(Math.max(1,Math.floor(el.clientWidth)));resize();const observer=new ResizeObserver(resize);observer.observe(el);return()=>observer.disconnect();},[]);
   const choose=(next:Tool)=>{setTool(next);setSource(null);};
   const click=(sq:string)=>{
+    if(tool.kind==='erase'){setPosition(old=>{const next={...old};delete next[sq];return next;});return;}
     if(tool.kind==='piece'){
       const piece=tool.piece;setPosition(old=>{const next={...old};next[sq]=piece;return next;});choose({kind:'move'});return;
     }
@@ -46,7 +46,20 @@ export default function MuralBoard({onExit}:{onExit:()=>void}){
     }
   };
   const buttonClass=(active:boolean)=>'rounded-lg border px-3 py-2 text-sm font-medium '+(active?'border-emerald-400 bg-emerald-900 text-white':'border-zinc-700 bg-zinc-900 text-zinc-100 hover:border-zinc-400');
-  const tray=(side:'w'|'b')=><aside className="flex flex-col items-center gap-2"><h2 className="text-sm font-bold">{side==='w'?'Blancas':'Negras'}</h2><div className="grid grid-cols-1 gap-2">{types.map(t=>{const p=(side+t) as Piece;return <button type="button" key={p} title={pieceNames[t]} aria-label={pieceNames[t]+' '+(side==='w'?'blanco':'negro')} aria-pressed={tool.kind==='piece'&&tool.piece===p} onClick={()=>choose({kind:'piece',piece:p})} className={buttonClass(tool.kind==='piece'&&tool.piece===p)+' flex aspect-square w-12 sm:w-16 items-center justify-center'}><span className="text-4xl sm:text-5xl leading-none" style={{color:side==='w'?'#fff':'#111',WebkitTextStroke:side==='w'?'1px #111':'1px #ddd'}}>{glyph[p]}</span></button>;})}</div></aside>;
+  const tray=(side:'w'|'b')=>{
+    const cellSize=Math.max(24,Math.min(78,Math.floor(width/8)));
+    const cell=(active:boolean)=>'relative flex aspect-square  items-center justify-center p-0.5 transition '+(active?'bg-amber-200 ring-2 ring-inset ring-amber-600':'hover:bg-white/40');
+    return <aside className="flex flex-col items-center gap-1">
+      <h2 className="text-sm font-bold">{side==='w'?'Blancas':'Negras'}</h2>
+      <div className="flex flex-col overflow-hidden rounded-xl border border-zinc-400 bg-gradient-to-r from-[#b5b5b5] via-[#d2d2d2] to-[#b5b5b5] shadow-inner">
+        <button type="button" title="Mover piezas" aria-label="Mover piezas" aria-pressed={tool.kind==='move'} onClick={()=>choose({kind:'move'})} style={{width:cellSize,height:cellSize}} className={cell(tool.kind==='move')}><Hand className="h-3/5 w-3/5 text-black" strokeWidth={2}/></button>
+        {types.map(t=>{const p=(side+t) as Piece;const active=tool.kind==='piece'&&tool.piece===p;return <button type="button" key={p} title={pieceNames[t]} aria-label={pieceNames[t]+' '+(side==='w'?'blanco':'negro')} aria-pressed={active} onClick={()=>choose({kind:'piece',piece:p})} style={{width:cellSize,height:cellSize}} className={cell(active)}>
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center" aria-hidden="true"><div className="relative h-full w-full overflow-hidden"><div style={{width:"800%",height:"800%",position:"absolute",top:0,left:0}}><Chessboard id={'mural-palette-'+p} position={{a8:p}} boardWidth={cellSize*8} boardOrientation="white" arePiecesDraggable={false} showBoardNotation={false} customDarkSquareStyle={{backgroundColor:'transparent'}} customLightSquareStyle={{backgroundColor:'transparent'}} customBoardStyle={{backgroundColor:'transparent'}} /></div></div></div>
+        </button>;})}
+        <button type="button" title="Quitar pieza" aria-label="Quitar pieza" aria-pressed={tool.kind==='erase'} onClick={()=>choose({kind:'erase'})} style={{width:cellSize,height:cellSize}} className={cell(tool.kind==='erase')+' bg-red-400/80 hover:bg-red-400'}><Eraser className="h-3/5 w-3/5 text-black" strokeWidth={2}/></button>
+      </div>
+    </aside>;
+  };
   const styles:Record<string,CSSProperties>={};
   Object.entries(colors).forEach(([sq,c])=>{styles[sq]={backgroundColor:palette[c]+'99'};});
   if(source)styles[source]={...styles[source],boxShadow:'inset 0 0 0 5px #fff'};
@@ -72,7 +85,7 @@ export default function MuralBoard({onExit}:{onExit:()=>void}){
         <div className="flex items-center gap-1"><span className="text-xs text-zinc-400">Flechas</span>{(['red','yellow','blue'] as Color[]).map(c=><button type="button" key={c} aria-label={'Flecha '+names[c]} className={buttonClass(tool.kind==='arrow'&&tool.color===c)} onClick={()=>choose({kind:'arrow',color:c})}><span style={{color:palette[c]}} className="text-2xl font-bold">➜</span></button>)}</div>
         <div className="flex items-center gap-1"><span className="text-xs text-zinc-400">Casillas</span>{(['red','yellow','blue','green'] as Color[]).map(c=><button type="button" key={c} aria-label={'Colorear '+names[c]} className={buttonClass(tool.kind==='color'&&tool.color===c)} onClick={()=>choose({kind:'color',color:c})}><span className="block h-6 w-6 rounded" style={{backgroundColor:palette[c]}}/></button>)}</div>
       </div>
-      <p className="mt-3 text-center text-sm text-zinc-400" aria-live="polite">{tool.kind==='move'?(source?'Pulsa otra casilla para mover o la misma para quitar.':'Pulsa una pieza para seleccionarla.') : tool.kind==='piece'?'Pulsa una casilla para colocar la pieza.':tool.kind==='arrow'?(source?'Pulsa el destino de la flecha.':'Pulsa el origen y el destino. Repite para quitar.'):'Pulsa una casilla para marcarla. Repite para quitar.'}</p>
+      <p className="mt-3 text-center text-sm text-zinc-400" aria-live="polite">{tool.kind==='move'?(source?'Pulsa otra casilla para mover o la misma para quitar.':'Pulsa una pieza para seleccionarla.') : tool.kind==='erase'?'Pulsa una pieza para quitarla.':tool.kind==='piece'?'Pulsa una casilla para colocar la pieza.':tool.kind==='arrow'?(source?'Pulsa el destino de la flecha.':'Pulsa el origen y el destino. Repite para quitar.'):'Pulsa una casilla para marcarla. Repite para quitar.'}</p>
     </main>
   </div>;
 }
