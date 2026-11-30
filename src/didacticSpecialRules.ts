@@ -68,7 +68,7 @@ export function validateDidacticMove(
   const [fx,fy]=xy(from),[tx,ty]=xy(to),dx=tx-fx,dy=ty-fy,ax=Math.abs(dx),ay=Math.abs(dy);
   const forward=byWhite?1:-1;
   const isCastle=kind==='k'&&dy===0&&ax===2;
-  const isEp=kind==='p'&&!target&&ax===1&&dy===forward&&opts.allowEnPassant&&to===opts.enPassantSquare;
+  const isEp=kind==='p'&&fy===(byWhite?4:3)&&!target&&ax===1&&dy===forward&&opts.allowEnPassant&&to===opts.enPassantSquare;
   const blocks=opts.blockedSquares||[];
   if(blockedPath(board,from,to,blocks))return failure('Hay una casilla bloqueada en el destino o en el recorrido.');
   let rookFrom='',rookTo='',enPassantCaptured='';
@@ -83,7 +83,9 @@ export function validateDidacticMove(
     if(from!==home || to!==kingFinish || !(opts.castlingRights||'').includes(right) || board[rookFrom] !== (byWhite?'R':'r'))
       return failure('El enroque requiere rey y torre en sus casillas iniciales y que ninguno haya movido.');
     if(corridor.some(s=>board[s]||blocks.includes(s)))return failure('No se puede enrocar: hay una casilla ocupada o bloqueada en el recorrido.');
-    if(attacked(board,home,!byWhite)||attacked(board,kingPass,!byWhite)||attacked(board,kingFinish,!byWhite))
+    const transit={...board};delete transit[home];transit[kingPass]=piece;
+    const finish={...board};delete finish[home];delete finish[rookFrom];finish[rookTo]=byWhite?'R':'r';finish[kingFinish]=piece;
+    if(attacked(board,home,!byWhite)||attacked(transit,kingPass,!byWhite)||attacked(finish,kingFinish,!byWhite))
       return failure('No se puede enrocar estando en jaque, pasando por jaque o terminando en jaque.');
   }else{
     let shape=false;
@@ -134,6 +136,7 @@ export function availableCastlingRights(board:BoardMap):string{
 export function possibleEpTargets(board:BoardMap,from:string):string[]{
   const p=board[from];if(!p||p.toLowerCase()!=='p')return [];
   const [x,y]=xy(from),direction=white(p)?1:-1,targetRank=y+direction;
+  if(y!==(white(p)?4:3))return [];
   return [-1,1].map(dx=>[x+dx,targetRank] as const)
     .filter(([cx,cy])=>inside(cx,cy)&&!board[square(cx,cy)]&&board[square(cx,y)]===(white(p)?'p':'P'))
     .map(([cx,cy])=>square(cx,cy));
